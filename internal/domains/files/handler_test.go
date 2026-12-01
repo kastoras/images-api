@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/mux"
 	"github.com/kastoras/images-api/internal/server"
@@ -17,7 +18,7 @@ import (
 // newTestRouter wires the real handlers to a service backed by fake storage,
 // with a fixed principal standing in for the Auth middleware.
 func newTestRouter(st *fakeStorage, subject string) *mux.Router {
-	s := &server.APIServer{Storage: &server.ObjectStorage{}, MaxUploadSizeBytes: 1 << 20, Log: zerolog.Nop()}
+	s := &server.APIServer{Storage: &server.ObjectStorage{}, FilesMaxUploadSizeBytes: 1 << 20, FilesTimeout: time.Minute, Log: zerolog.Nop()}
 	h := NewHandler(s, &Service{storage: st})
 
 	r := mux.NewRouter()
@@ -120,5 +121,67 @@ func TestHandlerDelete(t *testing.T) {
 	rec := do(newTestRouter(newFakeStorage(), "acme"), httptest.NewRequest(http.MethodDelete, "/api/v1/files/t1/"+testID, nil))
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status %d", rec.Code)
+	}
+}
+
+var mp4Bytes = append([]byte("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"), make([]byte, 64)...)
+
+// deadlineRecorder records the deadlines the handler asks for; httptest's
+// recorder doesn't support them.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (d *deadlineRecorder) SetReadDeadline(t time.Time) error  { d.read = t; return nil }
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error { d.write = t; return nil }
+
+func TestHandlerVideoUploadAndDownload(t *testing.T) {
+	st := newFakeStorage()
+	r := newTestRouter(st, "acme")
+
+	rec := do(r, uploadRequest(t, map[string]string{"tenant": "t1"}, "clip.mp4", "video/mp4", mp4Bytes))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("upload status %d: %s", rec.Code, rec.Body.String())
+	}
+	var key string
+	for k := range st.objects {
+		key = k
+	}
+	id := key[strings.LastIndex(key, "/")+1:]
+
+	dl := do(r, httptest.NewRequest(http.MethodGet, "/api/v1/files/t1/"+id, nil))
+	if dl.Code != http.StatusOK || dl.Header().Get("Content-Type") != "video/mp4" ||
+		dl.Header().Get("Content-Disposition") != `attachment; filename="clip.mp4"` {
+		t.Fatalf("download %d %v", dl.Code, dl.Header())
+	}
+}
+
+func TestHandlerExtendsDeadlines(t *testing.T) {
+	st := newFakeStorage()
+	r := newTestRouter(st, "acme")
+
+	up := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	r.ServeHTTP(up, uploadRequest(t, map[string]string{"tenant": "t1", "visibility": "public"}, "a.pdf", "application/pdf", pdfBytes))
+	if up.read.IsZero() || up.write.IsZero() {
+		t.Fatalf("upload deadlines not extended: %v %v", up.read, up.write)
+	}
+
+	var key string
+	for k := range st.objects {
+		key = k
+	}
+	id := key[strings.LastIndex(key, "/")+1:]
+
+	dl := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	r.ServeHTTP(dl, httptest.NewRequest(http.MethodGet, "/api/v1/files/t1/"+id, nil))
+	if dl.Code != http.StatusOK || dl.write.IsZero() {
+		t.Fatalf("authenticated download: status %d, write deadline %v", dl.Code, dl.write)
+	}
+
+	pub := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	r.ServeHTTP(pub, httptest.NewRequest(http.MethodGet, "/f/acme/t1/"+id, nil))
+	if pub.Code != http.StatusOK || !pub.write.IsZero() {
+		t.Fatalf("public route must keep the default deadline: status %d, write deadline %v", pub.Code, pub.write)
 	}
 }

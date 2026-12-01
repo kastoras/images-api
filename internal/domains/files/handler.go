@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kastoras/images-api/internal/server"
 	utilfiles "github.com/kastoras/images-api/internal/utils/files"
@@ -24,9 +25,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.extendDeadlines(w, true, true)
+
 	// Hard cap on the body; ParseMultipartForm's argument only limits memory.
 	// 1MB of slack for the multipart framing and form fields.
-	r.Body = http.MaxBytesReader(w, r.Body, int64(h.server.MaxUploadSizeBytes)+1<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, int64(h.server.FilesMaxUploadSizeBytes)+1<<20)
 
 	if err := validateCreateRequest(r); err != nil {
 		responses.ErrorResponse(w, err)
@@ -100,6 +103,12 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, consumer, tenant
 	}
 	defer func() { _ = obj.Body.Close() }()
 
+	// The unauthenticated route keeps the server default so a slow reader
+	// can't hold a connection open for the long deadline.
+	if !publicOnly {
+		h.extendDeadlines(w, false, true)
+	}
+
 	w.Header().Set("Content-Type", obj.ContentType)
 	w.Header().Set("Content-Length", strconv.FormatInt(obj.Size, 10))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -150,4 +159,21 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	responses.NoContent(w)
+}
+
+// extendDeadlines replaces the server-wide read/write deadlines for this
+// request with FILES_TIMEOUT. Failures are ignored: the default deadlines then
+// simply stay in force.
+func (h *Handler) extendDeadlines(w http.ResponseWriter, read, write bool) {
+	if h.server.FilesTimeout <= 0 {
+		return
+	}
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(h.server.FilesTimeout)
+	if read {
+		_ = rc.SetReadDeadline(deadline)
+	}
+	if write {
+		_ = rc.SetWriteDeadline(deadline)
+	}
 }

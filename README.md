@@ -75,8 +75,10 @@ Copy `.env.example` to `.env` and fill in the values.
 | `MAX_WORKERS` | `10` | Concurrent processing slots |
 | `MAX_QUEUE_DEPTH` | `50` | Max pending jobs before rejecting with 503 |
 | `PROCESSING_TIMEOUT` | `10` | Per-job timeout in seconds |
-| `READ_TIMEOUT` | `120` | HTTP read timeout in seconds (must cover a full upload on a slow link) |
-| `WRITE_TIMEOUT` | `120` | HTTP write timeout in seconds (must cover a full download on a slow link) |
+| `READ_TIMEOUT` | `15` | HTTP read timeout in seconds |
+| `WRITE_TIMEOUT` | `15` | HTTP write timeout in seconds |
+| `FILES_TIMEOUT` | `120` | Files domain only: read/write timeout in seconds for uploads and authenticated downloads (the public `/f/` route keeps `WRITE_TIMEOUT`) |
+| `FILES_MAX_UPLOAD_SIZE_BYTES` | `104857600` | Files domain only: max upload size (100 MB) |
 | `IDLE_TIMEOUT` | `60` | HTTP idle timeout in seconds |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
