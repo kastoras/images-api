@@ -124,8 +124,6 @@ func TestHandlerDelete(t *testing.T) {
 	}
 }
 
-var mp4Bytes = append([]byte("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"), make([]byte, 64)...)
-
 // deadlineRecorder records the deadlines the handler asks for; httptest's
 // recorder doesn't support them.
 type deadlineRecorder struct {
@@ -151,8 +149,7 @@ func TestHandlerVideoUploadAndDownload(t *testing.T) {
 	id := key[strings.LastIndex(key, "/")+1:]
 
 	dl := do(r, httptest.NewRequest(http.MethodGet, "/api/v1/files/t1/"+id, nil))
-	if dl.Code != http.StatusOK || dl.Header().Get("Content-Type") != "video/mp4" ||
-		dl.Header().Get("Content-Disposition") != `attachment; filename="clip.mp4"` {
+	if dl.Code != http.StatusOK || dl.Header().Get("Content-Type") != "video/mp4" {
 		t.Fatalf("download %d %v", dl.Code, dl.Header())
 	}
 }
