@@ -26,21 +26,25 @@ type APIServer struct {
 	processors    map[string]ProcessorFunc
 
 	// images domain settings, copied from cfg so domains don't need cfg itself.
-	MaxUploadSizeBytes  int
-	MaxSourceMegapixels int
-	MasterMaxDimension  int
-	MasterJPEGQuality   int
+	MaxUploadSizeBytes      int
+	FilesTimeout            time.Duration
+	FilesMaxUploadSizeBytes int
+	MaxSourceMegapixels     int
+	MasterMaxDimension      int
+	MasterJPEGQuality       int
 }
 
 func NewAPIServer(cfg *config.Config) *APIServer {
 	s := &APIServer{
-		cfg:                 cfg,
-		MaxQueueDepth:       cfg.MaxQueueDepth,
-		processors:          make(map[string]ProcessorFunc),
-		MaxUploadSizeBytes:  cfg.MaxUploadSizeBytes,
-		MaxSourceMegapixels: cfg.MaxSourceMegapixels,
-		MasterMaxDimension:  cfg.MasterMaxDimension,
-		MasterJPEGQuality:   cfg.MasterJPEGQuality,
+		cfg:                     cfg,
+		MaxQueueDepth:           cfg.MaxQueueDepth,
+		processors:              make(map[string]ProcessorFunc),
+		MaxUploadSizeBytes:      cfg.MaxUploadSizeBytes,
+		FilesTimeout:            cfg.FilesTimeout,
+		FilesMaxUploadSizeBytes: cfg.FilesMaxUploadSizeBytes,
+		MaxSourceMegapixels:     cfg.MaxSourceMegapixels,
+		MasterMaxDimension:      cfg.MasterMaxDimension,
+		MasterJPEGQuality:       cfg.MasterJPEGQuality,
 	}
 
 	s.Log = initLogger(cfg)

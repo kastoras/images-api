@@ -77,6 +77,8 @@ Copy `.env.example` to `.env` and fill in the values.
 | `PROCESSING_TIMEOUT` | `10` | Per-job timeout in seconds |
 | `READ_TIMEOUT` | `15` | HTTP read timeout in seconds |
 | `WRITE_TIMEOUT` | `15` | HTTP write timeout in seconds |
+| `FILES_TIMEOUT` | `120` | Files domain only: read/write timeout in seconds for uploads and authenticated downloads (the public `/f/` route keeps `WRITE_TIMEOUT`) |
+| `FILES_MAX_UPLOAD_SIZE_BYTES` | `104857600` | Files domain only: max upload size (100 MB) |
 | `IDLE_TIMEOUT` | `60` | HTTP idle timeout in seconds |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
@@ -309,6 +311,44 @@ Returns every master id, size, and last-modified time for your consumer+tenant. 
 #### Future: bring your own storage
 
 Today all consumers share one images-api-operated bucket, isolated by the consumer-derived key prefix above. A consumer needing physically separate storage (data residency, full custody, etc.) is a designed-for future extension: both AWS S3 and MinIO natively support `AssumeRoleWithWebIdentity` — a consumer's own Zitadel-issued token can be exchanged for temporary, policy-scoped credentials against their own storage account, with no long-lived secret ever held by images-api. Not implemented yet.
+
+---
+
+### Files — store and retrieve any supported file unchanged
+
+Unlike `assets`, the `files` domain stores the uploaded bytes as-is (no decoding, no re-encoding). Same consumer/tenant isolation as assets. Requires the `files` role.
+
+Allowed types: JPEG, PNG, WebP, GIF, MP4, MOV (QuickTime), PDF, plain text. The type is **detected from the file's bytes**; the client's `Content-Type` is ignored. SVG and HTML are rejected. Max size: `MAX_UPLOAD_SIZE_BYTES`.
+
+#### Upload
+
+```
+POST /api/v1/files
+Content-Type: multipart/form-data
+Authorization: Bearer <token>
+```
+
+| Field | Required | Description |
+|---|---|---|
+| `file` | yes | The file |
+| `tenant` | yes | Your own sub-identifier |
+| `visibility` | no | `private` (default) or `public` |
+
+**Response `201`:**
+```json
+{"data": {"id": "<uuid>", "tenant": "t1", "filename": "report.pdf", "content_type": "application/pdf", "bytes": 1234, "visibility": "private", "url": "/api/v1/files/t1/<uuid>"}}
+```
+
+#### Download
+
+- `GET /api/v1/files/{tenant}/{id}`: authenticated, any visibility, your own consumer only.
+- `GET /f/{consumer}/{tenant}/{id}`: **no authentication**, only for files uploaded with `visibility=public` (anything else returns `404`).
+
+Responses carry `X-Content-Type-Options: nosniff`. Files other than images and videos are sent as `Content-Disposition: attachment`. Videos are usually larger than the 25 MB default, so raise `MAX_UPLOAD_SIZE_BYTES` where videos are uploaded (Instagram Reels allow up to 300 MB).
+
+#### Delete
+
+`DELETE /api/v1/files/{tenant}/{id}`: `204`, idempotent.
 
 ---
 

@@ -37,10 +37,11 @@ type Config struct {
 	ProcessTimeout time.Duration
 
 	// images domain (persistent master/derivative storage) settings.
-	MaxUploadSizeBytes  int
-	MaxSourceMegapixels int
-	MasterMaxDimension  int
-	MasterJPEGQuality   int
+	MaxUploadSizeBytes      int
+	FilesMaxUploadSizeBytes int
+	MaxSourceMegapixels     int
+	MasterMaxDimension      int
+	MasterJPEGQuality       int
 
 	// How long to keep retrying Redis/S3 at startup before giving up and
 	// running degraded. Set to 0 for a single attempt.
@@ -49,6 +50,7 @@ type Config struct {
 	ReadTimeout  time.Duration
 	WriteTimeout time.Duration
 	IdleTimeout  time.Duration
+	FilesTimeout time.Duration
 
 	LogLevel string
 }
@@ -156,6 +158,17 @@ func Load() (*Config, error) {
 	cfg.WriteTimeout, err = env_parameters.GetDuration("WRITE_TIMEOUT", 15, time.Second)
 	if err != nil {
 		cfg.WriteTimeout = 15 * time.Second
+	}
+
+	// Files domain only: read/write deadline for its uploads and downloads.
+	cfg.FilesTimeout, err = env_parameters.GetDuration("FILES_TIMEOUT", 120, time.Second)
+	if err != nil {
+		cfg.FilesTimeout = 120 * time.Second
+	}
+
+	cfg.FilesMaxUploadSizeBytes, err = env_parameters.GetInt("FILES_MAX_UPLOAD_SIZE_BYTES", 100<<20)
+	if err != nil {
+		cfg.FilesMaxUploadSizeBytes = 100 << 20
 	}
 
 	cfg.IdleTimeout, err = env_parameters.GetDuration("IDLE_TIMEOUT", 60, time.Second)
